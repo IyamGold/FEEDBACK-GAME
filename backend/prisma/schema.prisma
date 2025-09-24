@@ -1,0 +1,111 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String    @id @default(cuid())
+  walletAddress String  @unique
+  xUsername   String?   @unique
+  isVerified  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  gamesAsPlayerA Game[] @relation("PlayerAGames")
+  gamesAsPlayerB Game[] @relation("PlayerBGames")
+  moves         Move[]
+
+  @@map("users")
+}
+
+model Game {
+  id            String    @id @default(cuid())
+  contractGameId Int?     // Maps to on-chain game ID
+  playerAAddress String
+  playerBAddress String
+  status        GameStatus @default(IN_PROGRESS)
+  result        GameResult?
+  currentTurn   String    // Address of player whose turn it is
+  moveCount     Int       @default(0)
+  movesRoot     String?   // Append-hash root from contract
+  onchainTxHash String?   // Transaction hash when game created on-chain
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  playerA User @relation("PlayerAGames", fields: [playerAAddress], references: [walletAddress])
+  playerB User @relation("PlayerBGames", fields: [playerBAddress], references: [walletAddress])
+  moves   Move[]
+
+  @@map("games")
+}
+
+model Move {
+  id              String    @id @default(cuid())
+  gameId          String
+  playerAddress   String
+  moveNumber      Int       // Sequential move number in game
+  moveCompressed  String    // e.g., "e2e4", "e7e8q"
+  signature       String    // Player's signature of the move
+  signer          String    // Recovered signer address
+  onchainTxHash   String?   // Transaction hash when submitted to chain
+  isOnchain       Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  game   Game @relation(fields: [gameId], references: [id])
+  player User @relation(fields: [playerAddress], references: [walletAddress])
+
+  @@unique([gameId, moveNumber])
+  @@map("moves")
+}
+
+model LeaderboardSnapshot {
+  id                String   @id @default(cuid())
+  walletAddress     String
+  xUsername         String?
+  inGameScore       Int      @default(0)     // Wins, draws, etc.
+  feedbackMindshare Int      @default(0)     // From social media analysis
+  combinedScore     Int      @default(0)     // Total score
+  rank              Int
+  snapshotDate      DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  @@map("leaderboard_snapshots")
+}
+
+model TweetCache {
+  id          String   @id @default(cuid())
+  xUsername   String
+  tweetId     String   @unique
+  content     String?
+  metrics     Json?    // Likes, retweets, etc.
+  sentiment   Float?   // Sentiment score
+  relevance   Float?   // Chess/crypto relevance score
+  fetchedAt   DateTime @default(now())
+
+  @@map("tweet_cache")
+}
+
+enum GameStatus {
+  WAITING_FOR_PLAYER
+  IN_PROGRESS
+  COMPLETED
+  FORFEITED
+}
+
+enum GameResult {
+  WHITE_WINS
+  BLACK_WINS
+  DRAW
+  FORFEIT
+}
